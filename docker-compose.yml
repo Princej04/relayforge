@@ -1,3 +1,17 @@
+x-backend: &backend
+  image: relayforge-backend
+  pull_policy: never
+  environment:
+    DATABASE_URL: postgresql://relayforge:${POSTGRES_PASSWORD}@postgres:5432/relayforge
+    REDIS_URL: redis://redis:6379
+    API_KEY: ${API_KEY}
+    ALLOWED_PRIVATE_HOSTS: mock:4000
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -9,6 +23,10 @@ services:
       - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U relayforge -d relayforge"]
+      interval: 3s
+      retries: 20
 
   redis:
     image: redis:7-alpine
@@ -17,6 +35,44 @@ services:
       - "127.0.0.1:6379:6379"
     volumes:
       - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  migrate:
+    <<: *backend
+    build: ./backend
+    pull_policy: build
+    command: ["npx", "prisma", "migrate", "deploy"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    command: ["node", "src/server.js"]
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  publisher:
+    <<: *backend
+    command: ["node", "src/publisher.js"]
+
+  worker:
+    <<: *backend
+    command: ["node", "src/worker.js"]
+
+  mock:
+    <<: *backend
+    command: ["node", "scripts/mock-receiver.js"]
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - api
 
 volumes:
   pgdata:
