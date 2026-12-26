@@ -1,5 +1,6 @@
 const prisma = require('../config/db');
 const { sendWebhook } = require('./webhook.service');
+const { settle } = require('./retry.service');
 
 const LEASE_MS = 60000;
 
@@ -27,27 +28,17 @@ function claim({ deliveryId, cycle, attemptNumber }) {
   });
 }
 
-function saveResult({ deliveryId, cycle, attemptNumber }, attemptId, result) {
-  const succeeded = result.outcome === 'success';
-  const status = succeeded ? 'SUCCESS' : 'FAILED';
-
+function saveResult({ deliveryId, cycle, attemptNumber }, attemptId, maxAttempts, result) {
   return prisma.$transaction(async (tx) => {
-    const { count } = await tx.delivery.updateMany({
-      where: { id: deliveryId, cycle, attemptCount: attemptNumber, status: 'PROCESSING' },
-      data: {
-        status,
-        leaseExpiresAt: null,
-        lastError: succeeded ? null : result.errorMessage,
-        completedAt: new Date(),
-      },
-    });
+    const delivery = { id: deliveryId, cycle, attemptCount: attemptNumber, maxAttempts };
+    const status = await settle(tx, delivery, result);
     // Someone else has taken over this delivery, so leave it alone
-    if (count === 0) return 'STALE';
+    if (!status) return 'STALE';
 
     await tx.deliveryAttempt.update({
       where: { id: attemptId },
       data: {
-        status: succeeded ? 'SUCCEEDED' : 'FAILED',
+        status: result.outcome === 'success' ? 'SUCCEEDED' : 'FAILED',
         httpStatusCode: result.statusCode,
         responseBody: result.responseBody,
         errorMessage: result.errorMessage,
@@ -63,7 +54,7 @@ async function processDelivery(job) {
   const attempt = await claim(job);
   if (!attempt) return 'SKIPPED';
 
-  const { event } = await prisma.delivery.findUnique({
+  const { event, maxAttempts } = await prisma.delivery.findUnique({
     where: { id: job.deliveryId },
     include: { event: { include: { destination: true } } },
   });
@@ -77,7 +68,7 @@ async function processDelivery(job) {
       })
     : { outcome: 'permanent', errorMessage: 'Destination is inactive', durationMs: 0 };
 
-  return saveResult(job, attempt.id, result);
+  return saveResult(job, attempt.id, maxAttempts, result);
 }
 
 module.exports = { processDelivery };

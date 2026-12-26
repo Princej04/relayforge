@@ -29,11 +29,11 @@ async function main() {
     { 'Idempotency-Key': `test-${Date.now()}` }
   );
 
-  for (let i = 0; i < 20; i += 1) {
+  for (let i = 0; i < 90; i += 1) {
     await sleep(1000);
     const { delivery } = await call(`/events/${eventId}`);
     if (['SUCCESS', 'FAILED'].includes(delivery.status)) {
-      console.log(mode, delivery.status, delivery.lastError || '');
+      console.log(mode, delivery.status, `attempts=${delivery.attemptCount}`, delivery.lastError || '');
       return;
     }
   }

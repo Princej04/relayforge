@@ -15,7 +15,7 @@ const worker = new Worker(
   { connection, concurrency: 5 }
 );
 
-worker.on('ready', () => console.log('Worker ready'));
+worker.on('ready', () => console.log(`Worker ready (pid ${process.pid})`));
 worker.on('failed', (job, err) => console.error(`Job ${job?.id} failed:`, err.message));
 worker.on('error', (err) => console.error('Worker error:', err.message));
 
