@@ -1,10 +1,39 @@
 import axios from 'axios'
 
-const api = axios.create({ timeout: 10000 })
+const KEY_NAME = 'relayforge_api_key'
 
-export async function getHealth() {
-  const response = await api.get('/health', {
-    validateStatus: (status) => status === 200 || status === 503,
-  })
-  return response.data.data
+export const getApiKey = () => sessionStorage.getItem(KEY_NAME)
+export const saveApiKey = (key) => sessionStorage.setItem(KEY_NAME, key)
+export const clearApiKey = () => sessionStorage.removeItem(KEY_NAME)
+
+const api = axios.create({ baseURL: '/api/v1', timeout: 10000 })
+
+api.interceptors.request.use((config) => {
+  config.headers['X-API-Key'] = getApiKey()
+  return config
+})
+
+api.interceptors.response.use(undefined, (error) => {
+  // A wrong key sends the user back to the key screen
+  if (error.response?.status === 401) {
+    clearApiKey()
+    window.location.reload()
+  }
+  return Promise.reject(error)
+})
+
+export function errorMessage(error) {
+  const body = error.response?.data?.error
+  if (!body) return 'Cannot reach the API'
+  const details = body.details?.map((d) => `${d.field}: ${d.message}`).join(', ')
+  return details ? `${body.message} (${details})` : body.message
 }
+
+export const getSummary = async () => (await api.get('/metrics/summary')).data.data
+
+export const listDestinations = async (page) =>
+  (await api.get('/destinations', { params: { page, limit: 10 } })).data
+
+export const createDestination = (body) => api.post('/destinations', body)
+export const updateDestination = (id, body) => api.patch(`/destinations/${id}`, body)
+export const deactivateDestination = (id) => api.delete(`/destinations/${id}`)
