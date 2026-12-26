@@ -10,7 +10,8 @@
     "test": "jest",
     "dev": "node --watch --env-file=.env src/server.js",
     "worker": "node --env-file=.env src/worker.js",
-    "publisher": "node --env-file=.env src/publisher.js"
+    "publisher": "node --env-file=.env src/publisher.js",
+    "test:int": "node --env-file=.env scripts/test-integration.js"
   },
   "keywords": [],
   "author": "",
