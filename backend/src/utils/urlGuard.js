@@ -1,5 +1,6 @@
 const dns = require('node:dns/promises');
 const net = require('node:net');
+const dnsCallback = require('node:dns');
 
 const blockedV4 = new net.BlockList();
 [
@@ -92,4 +93,22 @@ async function validateDestinationUrl(input, lookup = dns.lookup) {
   return url.href;
 }
 
-module.exports = { validateDestinationUrl, isBlockedAddress, UnsafeUrlError };
+// Used when the request connects, so a DNS change after registration is still caught
+function safeLookup(hostname, options, callback) {
+  dnsCallback.lookup(hostname, { ...options, all: true }, (err, records) => {
+    if (err) return callback(err);
+    if (records.some((record) => isBlockedAddress(record.address))) {
+      return callback(new UnsafeUrlError('URL points to a private or reserved address'));
+    }
+    if (options.all) return callback(null, records);
+    callback(null, records[0].address, records[0].family);
+  });
+}
+
+module.exports = {
+  validateDestinationUrl,
+  isBlockedAddress,
+  isAllowlisted,
+  safeLookup,
+  UnsafeUrlError,
+};
