@@ -3,6 +3,8 @@ import { NavLink, Outlet } from 'react-router'
 const links = [
   { to: '/', label: 'Dashboard' },
   { to: '/destinations', label: 'Destinations' },
+  { to: '/events', label: 'Events' },
+  { to: '/dlq', label: 'Dead Letters' }
 ]
 
 export default function Layout() {

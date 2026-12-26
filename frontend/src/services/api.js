@@ -37,3 +37,15 @@ export const listDestinations = async (page) =>
 export const createDestination = (body) => api.post('/destinations', body)
 export const updateDestination = (id, body) => api.patch(`/destinations/${id}`, body)
 export const deactivateDestination = (id) => api.delete(`/destinations/${id}`)
+export const listEvents = async (page) =>
+  (await api.get('/events', { params: { page, limit: 10 } })).data
+
+export const listDeadLetters = async (page) =>
+  (await api.get('/dlq', { params: { page, limit: 10 } })).data
+
+export const getDelivery = async (id) => (await api.get(`/deliveries/${id}`)).data.data
+
+export const getAttempts = async (id) =>
+  (await api.get(`/deliveries/${id}/attempts`, { params: { limit: 100 } })).data
+
+export const replayDelivery = (id) => api.post(`/dlq/${id}/replay`)
