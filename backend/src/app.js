@@ -5,6 +5,7 @@ const requireApiKey = require('./middleware/apiKey');
 const errorHandler = require('./middleware/errorHandler');
 const destinationRoutes = require('./routes/destination.routes');
 const eventRoutes = require('./routes/event.routes');
+const deliveryRoutes = require('./routes/delivery.routes');
 const { HttpError } = require('./utils/errors');
 
 const app = express();
@@ -26,6 +27,9 @@ app.get('/health', async (req, res) => {
 app.use('/api/v1', requireApiKey);
 app.use('/api/v1/destinations', destinationRoutes);
 app.use('/api/v1/events', eventRoutes);
+app.use('/api/v1/deliveries', deliveryRoutes.deliveries);
+app.use('/api/v1/dlq', deliveryRoutes.dlq);
+app.use('/api/v1/metrics', deliveryRoutes.metrics);
 
 app.use(() => {
   throw new HttpError(404, 'Route not found');
