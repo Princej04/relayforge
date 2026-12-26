@@ -1,0 +1,110 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DeliveryStatus {
+  PENDING
+  PROCESSING
+  SUCCESS
+  RETRY_SCHEDULED
+  FAILED
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUCCEEDED
+  FAILED
+  ABANDONED
+}
+
+enum OutboxStatus {
+  PENDING
+  PUBLISHED
+}
+
+model Destination {
+  id        String   @id @default(uuid())
+  name      String
+  url       String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  events    Event[]
+}
+
+model Event {
+  id             String      @id @default(uuid())
+  destinationId  String
+  eventType      String
+  payload        Json
+  idempotencyKey String      @unique
+  requestHash    String
+  createdAt      DateTime    @default(now())
+  destination    Destination @relation(fields: [destinationId], references: [id], onDelete: Restrict)
+  delivery       Delivery?
+
+  @@index([destinationId])
+  @@index([createdAt])
+}
+
+model Delivery {
+  id             String            @id @default(uuid())
+  eventId        String            @unique
+  status         DeliveryStatus    @default(PENDING)
+  cycle          Int               @default(1)
+  attemptCount   Int               @default(0)
+  maxAttempts    Int               @default(5)
+  nextAttemptAt  DateTime?         @default(now())
+  leaseExpiresAt DateTime?
+  lastAttemptAt  DateTime?
+  lastError      String?
+  completedAt    DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  event          Event             @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  attempts       DeliveryAttempt[]
+  outbox         Outbox[]
+
+  @@index([status, updatedAt])
+  @@index([status, leaseExpiresAt])
+  @@index([status, nextAttemptAt])
+}
+
+model DeliveryAttempt {
+  id             String        @id @default(uuid())
+  deliveryId     String
+  cycle          Int
+  attemptNumber  Int
+  status         AttemptStatus @default(IN_PROGRESS)
+  httpStatusCode Int?
+  responseBody   String?
+  errorMessage   String?
+  durationMs     Int?
+  startedAt      DateTime      @default(now())
+  completedAt    DateTime?
+  delivery       Delivery      @relation(fields: [deliveryId], references: [id], onDelete: Restrict)
+
+  @@unique([deliveryId, cycle, attemptNumber])
+}
+
+model Outbox {
+  id            String       @id @default(uuid())
+  deliveryId    String
+  cycle         Int
+  attemptNumber Int
+  status        OutboxStatus @default(PENDING)
+  availableAt   DateTime     @default(now())
+  publishTries  Int          @default(0)
+  lastError     String?
+  publishedAt   DateTime?
+  createdAt     DateTime     @default(now())
+  delivery      Delivery     @relation(fields: [deliveryId], references: [id], onDelete: Restrict)
+
+  @@unique([deliveryId, cycle, attemptNumber])
+  @@index([status, createdAt])
+}
